@@ -23,8 +23,7 @@ const int powerIndPin = 0; // пин индикатора питания.кра�
 const int photoresPin = A0; // аналоговый пин фоторезистора
 const char* ap_ssid = "meteostation"; // имя точки доступа, которую создает контроллер
 const char* ap_password = "1234567890"; // пароль к точке доступа
-float tempOffset = -3.0; // начальная поправка температуры
-int correctionBaro = 14; // поправка давления
+float tempOffset = -3.0; // начальная поправка температуры // поправка давления
 int correctionSeconds = 2; // поправка секунд
 ESP8266WebServer server(80);
 
@@ -61,7 +60,7 @@ void display(int temp, int baro, int hud) { // вывод на дисплей т
 }
 
 void displayTime() { // вывод времени
-  DateTime now = rtc.now();
+  DateTime now = rtc.now() + TimeSpan(0, 0, 0, correctionSeconds); // корректируем время: прибавляем дни, часы, минуты, секунды
   lcd.setCursor(0, 1);
   if (now.hour() < 10) lcd.print("0");
   lcd.print(String(now.hour()));
@@ -69,16 +68,16 @@ void displayTime() { // вывод времени
   if (now.minute() < 10) lcd.print("0");
   lcd.print(String(now.minute()));
   lcd.print(":");
-  if (now.second() + correctionSeconds < 10) lcd.print("0");
+  if (now.second() < 10) lcd.print("0");
   lcd.print(String(now.second()) + " ");
 }
 
 void handleRoot() { // прописана основная страница
   int t = bme.readTemperature() + tempOffset;
-  int p = bme.readPressure() * 0.00750062 + 14;
-  DateTime now = rtc.now();
+  int p = bme.readPressure() * 0.00750062;
+  DateTime now = rtc.now() + TimeSpan(0, 0, 0, correctionSeconds);
   char timeStr[9];
-  sprintf(timeStr, "%02d:%02d:%02d", now.hour(), now.minute(), now.second() + correctionSeconds); // финальное правильный формат строки
+  sprintf(timeStr, "%02d:%02d:%02d", now.hour(), now.minute(), now.second() + correctionSeconds); // правильный формат строки
   String html = "<!DOCTYPE html><html><head><meta charset='utf-8'>";
   html += "<meta name='viewport' content='width=device-width, initial-scale=1'>";
   html += "<title>Метеостанция</title>";
@@ -137,7 +136,7 @@ void handleSync() { // синхронизация времени с телефо
     int h = server.arg("h").toInt();
     int min = server.arg("min").toInt();
     int s = server.arg("s").toInt();
-    rtc.adjust(DateTime(y, m, d, h, min, s + correctionSeconds));
+    rtc.adjust(DateTime(y, m, d, h, min, s));
     server.send(200, "text/plain", "OK");
   } else {
     server.send(400, "text/plain", "Error");
@@ -146,6 +145,7 @@ void handleSync() { // синхронизация времени с телефо
 
 void setup() {
   Wire.begin();
+
   pinMode(backlightPin, OUTPUT);
   pinMode(powerIndPin, OUTPUT);
   pinMode(relayPin, OUTPUT);
@@ -176,7 +176,7 @@ void loop() {
   int photo = analogRead(photoresPin); //получение данных с фоторезистора
   controlBacklight(photo);
   int temp = dht.readTemperature() + tempOffset; // получение данных с DHT11  и прибавка к температуре заданную корректироку
-  int baro = bme.readPressure() * 0.00750062 + correctionBaro; // получение данных о давлении и корректирование их
+  int baro = bme.readPressure() * 0.00750062;
   int hud = dht.readHumidity(); // получение влажности
   server.handleClient(); // проверка запросов
   display(temp, baro, hud);
